@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калькулятор стоимости 3D-печати</title>
+<style>
+  :root {
+    --bg: #f5f6f7;
+    --card: #ffffff;
+    --text: #17191d;
+    --muted: #6b7280;
+    --line: #e2e5e9;
+    --line-strong: #c9ced6;
+    --accent: #1f5fe0;
+    --ok: #137a3d;
+    --bad: #c02626;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 28px 16px 48px; }
+  header h1 { margin: 0 0 6px; font-size: 24px; line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; }
+  .lead { margin: 0; max-width: 720px; color: var(--muted); }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 16px;
+    margin-top: 20px;
+    align-items: start;
+  }
+  fieldset {
+    margin: 0 0 12px;
+    padding: 14px 16px 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+  }
+  legend { padding: 0 4px; margin-left: -4px; font-size: 13px; font-weight: 650; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field > label { font-size: 12px; color: var(--muted); }
+  .control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: #fff;
+  }
+  .control:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(31, 95, 224, 0.12); }
+  .control input,
+  .control select {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+  input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .unit { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .visually-hidden {
+    position: absolute;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0; border: 0;
+    overflow: hidden; clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .file-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 7px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: #fff;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+  }
+  .file-btn:hover { background: #f3f4f6; }
+  #modelFile:focus-visible + .file-btn { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hint { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .note { margin: 8px 0 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .note:empty { display: none; }
+  .note.warn { color: var(--bad); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .btn {
+    padding: 8px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .btn:hover { background: #f3f4f6; }
+  .summary { position: sticky; top: 16px; }
+  .card {
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+  }
+  .price-label { font-size: 12px; color: var(--muted); }
+  .price {
+    margin-top: 2px;
+    font-size: 32px;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .price-sub { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .profit { margin-top: 8px; font-size: 13px; font-weight: 500; }
+  .profit.good { color: var(--ok); }
+  .profit.bad { color: var(--bad); }
+  table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 13px; }
+  td { padding: 5px 0; border-bottom: 1px solid #f0f1f3; vertical-align: top; }
+  td:first-child { color: var(--muted); }
+  td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  td.share { width: 46px; text-align: right; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  tr.total td { padding-top: 8px; border-bottom: 0; color: var(--text); font-weight: 650; }
+  .card .actions { margin-top: 12px; }
+  .method {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+  }
+  .method summary { cursor: pointer; font-size: 13px; font-weight: 650; }
+  .method ul { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: #374151; }
+  .method li { margin: 3px 0; }
+  .foot { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .control input:focus-visible,
+  .control select:focus-visible { outline: none; }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    .summary { position: static; }
+  }
+  @media (max-width: 480px) {
+    .wrap { padding-top: 18px; }
+    header h1 { font-size: 21px; }
+    .grid { grid-template-columns: 1fr; }
+    .control input,
+    .control select { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>Калькулятор стоимости 3D-печати</h1>
+    <p class="lead">Себестоимость детали и рекомендуемая цена для клиента. Загрузите STL или 3MF, чтобы оценить вес, или введите вес из слайсера вручную.</p>
+  </header>
+
+  <div class="layout">
+    <form class="form" id="form" autocomplete="off" novalidate>
+      <fieldset>
+        <legend>Модель и материал</legend>
+        <div class="upload">
+          <input class="visually-hidden" type="file" id="modelFile" accept=".stl,.3mf">
+          <label class="file-btn" for="modelFile">Выбрать STL или 3MF</label>
+          <span class="hint" id="fileInfo">Файл не выбран</span>
+        </div>
+        <p class="note" id="fileNote"></p>
+        <div class="grid">
+          <div class="field">
+            <label for="material">Материал</label>
+            <div class="control">
+              <select id="material">
+                <option value="PLA">PLA</option>
+                <option value="PETG">PETG</option>
+                <option value="ABS">ABS</option>
+                <option value="ASA">ASA</option>
+                <option value="TPU">TPU</option>
+                <option value="PA">Нейлон (PA)</option>
+                <option value="PC">PC</option>
+                <option value="PA-CF">PA-CF</option>
+                <option value="PETG-CF">PETG-CF</option>
+                <option value="PLA-CF">PLA-CF</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="price">Цена филамента</label>
+            <div class="control">
+              <input type="number" id="price" inputmode="decimal" min="0" step="10" value="1200">
+              <span class="unit">₽/кг</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="weight">Вес детали</label>
+            <div class="control">
+              <input type="number" id="weight" inputmode="decimal" min="0" step="0.1" value="50">
+              <span class="unit">г</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="waste">Отходы на продувку и смену цвета</label>
+            <div class="control">
+              <input type="number" id="waste" inputmode="decimal" min="0" max="100" step="1" value="5">
+              <span class="unit">%</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="infill">Заполнение (для оценки по файлу)</label>
+            <div class="control">
+              <input type="number" id="infill" inputmode="decimal" min="0" max="100" step="5" value="20">
+              <span class="unit">%</span>
+            </div>
+          </div>
+        </div>
+        <p class="note">Оценка веса по файлу: объём × плотность материала × (заполнение + 30% объёма на оболочку). Точный вес берите из слайсера.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Печать</legend>
+        <div class="grid">
+          <div class="field">
+            <label for="printTime">Время печати</label>
+            <div class="control">
+              <input type="number" id="printTime" inputmode="decimal" min="0" step="0.1" value="3">
+              <span class="unit">ч</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="power">Мощность принтера</label>
+            <div class="control">
+              <input type="number" id="power" inputmode="decimal" min="0" step="10" value="120">
+              <span class="unit">Вт</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="tariff">Тариф на электричество</label>
+            <div class="control">
+              <input type="number" id="tariff" inputmode="decimal" min="0" step="0.1" value="6">
+              <span class="unit">₽/кВт·ч</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="printerPrice">Цена принтера</label>
+            <div class="control">
+              <input type="number" id="printerPrice" inputmode="decimal" min="0" step="1000" value="50000">
+              <span class="unit">₽</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="printerLife">Ресурс принтера</label>
+            <div class="control">
+              <input type="number" id="printerLife" inputmode="decimal" min="0.1" step="100" value="5000">
+              <span class="unit">ч</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="failure">Брак</label>
+            <div class="control">
+              <input type="number" id="failure" inputmode="decimal" min="0" max="100" step="1" value="7">
+              <span class="unit">%</span>
+            </div>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Работа и наценка</legend>
+        <div class="grid">
+          <div class="field">
+            <label for="batch">Деталей в партии</label>
+            <div class="control">
+              <input type="number" id="batch" inputmode="numeric" min="1" step="1" value="1">
+              <span class="unit">шт</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="prep">Подготовка партии</label>
+            <div class="control">
+              <input type="number" id="prep" inputmode="decimal" min="0" step="5" value="15">
+              <span class="unit">мин</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="post">Постобработка детали</label>
+            <div class="control">
+              <input type="number" id="post" inputmode="decimal" min="0" step="5" value="5">
+              <span class="unit">мин</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="rate">Ставка работы</label>
+            <div class="control">
+              <input type="number" id="rate" inputmode="decimal" min="0" step="50" value="500">
+              <span class="unit">₽/ч</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="markup">Наценка</label>
+            <div class="control">
+              <input type="number" id="markup" inputmode="decimal" min="0" step="10" value="100">
+              <span class="unit">%</span>
+            </div>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="actions">
+        <button type="button" class="btn" id="resetBtn">Сбросить</button>
+      </div>
+    </form>
+
+    <aside class="summary">
+      <div class="card">
+        <div class="price-label">Цена для клиента</div>
+        <div class="price" id="outPrice">—</div>
+        <div class="price-sub" id="outSub"></div>
+        <div class="profit" id="outProfit"></div>
+        <table>
+          <tbody>
+            <tr><td>Материал</td><td class="num" id="bMaterial"></td><td class="share" id="sMaterial"></td></tr>
+            <tr><td>Электричество</td><td class="num" id="bElectricity"></td><td class="share" id="sElectricity"></td></tr>
+            <tr><td>Амортизация</td><td class="num" id="bDepreciation"></td><td class="share" id="sDepreciation"></td></tr>
+            <tr><td>Брак</td><td class="num" id="bFailure"></td><td class="share" id="sFailure"></td></tr>
+            <tr><td>Работа</td><td class="num" id="bLabor"></td><td class="share" id="sLabor"></td></tr>
+            <tr class="total"><td>Себестоимость</td><td class="num" id="bTotal"></td><td class="share"></td></tr>
+          </tbody>
+        </table>
+        <div class="price-sub" id="outPerGram"></div>
+        <div class="actions">
+          <button type="button" class="btn" id="copyBtn">Скопировать расчёт</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <details class="method">
+    <summary>Как считается</summary>
+    <ul>
+      <li><b>Материал:</b> вес × (1 + отходы) / 1000 × цена за кг.</li>
+      <li><b>Электричество:</b> мощность / 1000 × время × тариф.</li>
+      <li><b>Амортизация:</b> цена принтера / ресурс × время печати.</li>
+      <li><b>Брак:</b> процент от суммы материала, электричества и амортизации.</li>
+      <li><b>Работа:</b> (подготовка партии / количество деталей + постобработка) × ставка.</li>
+      <li><b>Цена:</b> себестоимость × (1 + наценка).</li>
+    </ul>
+    <p class="note">Вес по STL/3MF — приблизительная оценка по объёму: учитываются заполнение и 30% объёма на оболочку. Для точного расчёта берите вес из слайсера. 3MF читается без учёта трансформаций объектов, поэтому для масштабированных файлов оценка может отличаться.</p>
+  </details>
+  <p class="foot">Расчёт носит оценочный характер и не заменяет данные слайсера.</p>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  const MATERIALS = {
+    'PLA':     { price: 1200, density: 1.24 },
+    'PETG':    { price: 1400, density: 1.27 },
+    'ABS':     { price: 1500, density: 1.04 },
+    'ASA':     { price: 1800, density: 1.07 },
+    'TPU':     { price: 2500, density: 1.21 },
+    'PA':      { price: 3000, density: 1.14 },
+    'PC':      { price: 3500, density: 1.20 },
+    'PA-CF':   { price: 4500, density: 1.15 },
+    'PETG-CF': { price: 4000, density: 1.30 },
+    'PLA-CF':  { price: 3500, density: 1.22 }
+  };
+  const SHELL_SHARE = 0.30;
+  const STORAGE_KEY = 'print-calculator-v1';
+  const SAVE_IDS = [
+    'material', 'price', 'weight', 'waste', 'infill',
+    'printTime', 'power', 'tariff', 'printerPrice', 'printerLife', 'failure',
+    'batch', 'prep', 'post', 'rate', 'markup'
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const nf0 = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+  const nf1 = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const nf2 = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const nfShare = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+
+  const rub = (v) => nf0.format(Math.round(v)) + ' ₽';
+  const rub2 = (v) => nf2.format(v) + ' ₽';
+
+  let model = null;          // { volumeCm3, size: [x, y, z] }
+  let estimateActive = false;
+  let settingWeight = false;
+  let lastResult = null;
+  let copyTimer = null;
+
+  function val(id) {
+    const el = $(id);
+    const n = parseFloat(String(el.value).replace(',', '.'));
+    return Number.isFinite(n) ? n : 0;
+  }
+  function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+
+  /* ---------- Расчёт ---------- */
+
+  function update() {
+    const price = Math.max(0, val('price'));
+    const weight = Math.max(0, val('weight'));
+    const waste = Math.max(0, val('waste'));
+    const time = Math.max(0, val('printTime'));
+    const power = Math.max(0, val('power'));
+    const tariff = Math.max(0, val('tariff'));
+    const printerPrice = Math.max(0, val('printerPrice'));
+    const life = Math.max(0.1, val('printerLife') || 0.1);
+    const failure = clamp(val('failure'), 0, 100);
+    const batch = Math.max(1, Math.floor(val('batch')) || 1);
+    const prep = Math.max(0, val('prep'));
+    const post = Math.max(0, val('post'));
+    const rate = Math.max(0, val('rate'));
+    const markup = Math.max(0, val('markup'));
+
+    const material = weight * (1 + waste / 100) / 1000 * price;
+    const electricity = power / 1000 * time * tariff;
+    const depreciation = printerPrice / life * time;
+    const machine = material + electricity + depreciation;
+    const failureCost = machine * failure / 100;
+    const labor = (prep / batch + post) / 60 * rate;
+    const cost = machine + failureCost + labor;
+    const clientPrice = cost * (1 + markup / 100);
+    const profit = clientPrice - cost;
+
+    $('outPrice').textContent = rub(clientPrice);
+    $('outSub').textContent = 'Себестоимость: ' + rub2(cost) +
+      (batch > 1 ? ' · Партия ' + batch + ' шт: ' + rub(clientPrice * batch) : '');
+
+    const profitEl = $('outProfit');
+    profitEl.className = 'profit ' + (profit >= -0.005 ? 'good' : 'bad');
+    profitEl.textContent = (profit >= 0 ? 'Прибыль: ' : 'Убыток: ') + rub2(Math.abs(profit)) + ' с детали' +
+      (batch > 1 ? ' · ' + rub2(Math.abs(profit) * batch) + ' с партии' : '');
+
+    const share = (part) => cost > 0 ? nfShare.format(part / cost * 100) + '%' : '—';
+    $('bMaterial').textContent = rub2(material);
+    $('sMaterial').textContent = share(material);
+    $('bElectricity').textContent = rub2(electricity);
+    $('sElectricity').textContent = share(electricity);
+    $('bDepreciation').textContent = rub2(depreciation);
+    $('sDepreciation').textContent = share(depreciation);
+    $('bFailure').textContent = rub2(failureCost);
+    $('sFailure').textContent = share(failureCost);
+    $('bLabor').textContent = rub2(labor);
+    $('sLabor').textContent = share(labor);
+    $('bTotal').textContent = rub2(cost);
+
+    $('outPerGram').textContent = weight > 0
+      ? 'Себестоимость за грамм: ' + nf2.format(cost / weight) + ' ₽'
+      : 'Укажите вес детали, чтобы увидеть себестоимость грамма.';
+
+    lastResult = {
+      cost, clientPrice, profit, batch, weight,
+      material, electricity, depreciation, failureCost, labor
+    };
+    persist();
+  }
+
+  /* ---------- Сохранение полей ---------- */
+
+  function persist() {
+    try {
+      const data = {};
+      for (const id of SAVE_IDS) data[id] = $(id).value;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (e) { /* localStorage может быть недоступен */ }
+  }
+
+  function restore() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      for (const id of SAVE_IDS) {
+        if (data[id] !== undefined && data[id] !== null && $(id)) $(id).value = data[id];
+      }
+    } catch (e) { /* игнорируем повреждённые данные */ }
+  }
+
+  /* ---------- Оценка веса по модели ---------- */
+
+  function applyEstimate() {
+    if (!model) return;
+    const mat = MATERIALS[$('material').value] || MATERIALS.PLA;
+    const infill = clamp(val('infill'), 0, 100);
+    const fraction = infill / 100 + (1 - infill / 100) * SHELL_SHARE;
+    const grams = model.volumeCm3 * mat.density * fraction;
+
+    settingWeight = true;
+    $('weight').value = grams >= 10 ? grams.toFixed(1) : grams.toFixed(2);
+    settingWeight = false;
+
+    const sz = model.size;
+    const note = $('fileNote');
+    note.className = 'note';
+    note.textContent = 'Объём: ' + nf2.format(model.volumeCm3) + ' см³ · ' +
+      sz.map((v) => nf1.format(v)).join('×') + ' мм · вес ≈ ' +
+      nf1.format(grams) + ' г (заполнение ' + nfShare.format(infill) + '%, оболочка 30%)';
+  }
+
+  function newAcc() {
+    return {
+      volume: 0,
+      min: [Infinity, Infinity, Infinity],
+      max: [-Infinity, -Infinity, -Infinity],
+      n: 0
+    };
+  }
+
+  function addTriangle(acc, a, b, c) {
+    const cx = b[1] * c[2] - b[2] * c[1];
+    const cy = b[2] * c[0] - b[0] * c[2];
+    const cz = b[0] * c[1] - b[1] * c[0];
+    acc.volume += (a[0] * cx + a[1] * cy + a[2] * cz) / 6;
+    for (let i = 0; i < 3; i++) {
+      if (a[i] < acc.min[i]) acc.min[i] = a[i];
+      if (a[i] > acc.max[i]) acc.max[i] = a[i];
+      if (b[i] < acc.min[i]) acc.min[i] = b[i];
+      if (b[i] > acc.max[i]) acc.max[i] = b[i];
+      if (c[i] < acc.min[i]) acc.min[i] = c[i];
+      if (c[i] > acc.max[i]) acc.max[i] = c[i];
+    }
+    acc.n++;
+  }
+
+  function finishAcc(acc) {
+    if (!acc.n || !Number.isFinite(acc.volume)) throw new Error('В модели не найдено треугольников');
+    const size = [0, 1, 2].map((i) => acc.max[i] - acc.min[i]);
+    return { volumeCm3: Math.abs(acc.volume) / 1000, size };
+  }
+
+  function looksLikeAsciiStl(buf) {
+    const n = Math.min(buf.byteLength, 2048);
+    const head = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, n));
+    return /^\s*solid\b/i.test(head) && /\bfacet\b/i.test(head);
+  }
+
+  function parseStl(buf) {
+    if (buf.byteLength < 15) throw new Error('Файл STL пуст или повреждён');
+    const dv = new DataView(buf);
+    let count = 0;
+    if (buf.byteLength >= 84) count = dv.getUint32(80, true);
+    const fitsBinary = buf.byteLength >= 84 && count > 0 && 84 + count * 50 <= buf.byteLength;
+    const ascii = looksLikeAsciiStl(buf);
+    if (fitsBinary && !ascii) return parseBinaryStl(buf);
+    if (ascii) return parseAsciiStl(buf);
+    if (fitsBinary) return parseBinaryStl(buf);
+    throw new Error('Не похоже на STL-файл');
+  }
+
+  function parseAsciiStl(buf) {
+    const text = new TextDecoder().decode(buf);
+    const re = /vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/g;
+    const acc = newAcc();
+    const tri = [];
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const p = [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])];
+      if (!p.every(Number.isFinite)) continue;
+      tri.push(p);
+      if (tri.length === 3) {
+        addTriangle(acc, tri[0], tri[1], tri[2]);
+        tri.length = 0;
+      }
+    }
+    return finishAcc(acc);
+  }
+
+  function parseBinaryStl(buf) {
+    const dv = new DataView(buf);
+    const count = dv.getUint32(80, true);
+    if (!count || 84 + count * 50 > buf.byteLength) throw new Error('Повреждённый бинарный STL');
+    const acc = newAcc();
+    let off = 84;
+    for (let i = 0; i < count; i++, off += 50) {
+      const a = [dv.getFloat32(off + 12, true), dv.getFloat32(off + 16, true), dv.getFloat32(off + 20, true)];
+      const b = [dv.getFloat32(off + 24, true), dv.getFloat32(off + 28, true), dv.getFloat32(off + 32, true)];
+      const c = [dv.getFloat32(off + 36, true), dv.getFloat32(off + 40, true), dv.getFloat32(off + 44, true)];
+      if (!a.every(Number.isFinite) || !b.every(Number.isFinite) || !c.every(Number.isFinite)) continue;
+      addTriangle(acc, a, b, c);
+    }
+    return finishAcc(acc);
+  }
+
+  async function parse3mf(buf) {
+    const u8 = new Uint8Array(buf);
+    const dv = new DataView(buf);
+    if (u8.length < 22) throw new Error('Файл 3MF повреждён');
+    let eocd = -1;
+    const minPos = Math.max(0, u8.length - 22 - 0xffff);
+    for (let i = u8.length - 22; i >= minPos; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('Это не архив 3MF');
+    const entries = dv.getUint16(eocd + 10, true);
+    const cdOffset = dv.getUint32(eocd + 16, true);
+    if (entries === 0xffff || cdOffset === 0xffffffff) throw new Error('ZIP64 в 3MF не поддерживается');
+
+    let p = cdOffset;
+    let modelData = null;
+    for (let i = 0; i < entries; i++) {
+      if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) throw new Error('Повреждённый архив 3MF');
+      const method = dv.getUint16(p + 10, true);
+      const compSize = dv.getUint32(p + 20, true);
+      const nameLen = dv.getUint16(p + 28, true);
+      const extraLen = dv.getUint16(p + 30, true);
+      const commentLen = dv.getUint16(p + 32, true);
+      const localOffset = dv.getUint32(p + 42, true);
+      if (p + 46 + nameLen > u8.length) throw new Error('Повреждённый архив 3MF');
+      const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nameLen));
+
+      if (!modelData && /\.model$/i.test(name)) {
+        if (localOffset + 30 > u8.length || dv.getUint32(localOffset, true) !== 0x04034b50) {
+          throw new Error('Повреждённый архив 3MF');
+        }
+        const lNameLen = dv.getUint16(localOffset + 26, true);
+        const lExtraLen = dv.getUint16(localOffset + 28, true);
+        const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+        const comp = u8.subarray(dataStart, dataStart + compSize);
+        if (method === 0) {
+          modelData = comp;
+        } else if (method === 8) {
+          if (typeof DecompressionStream === 'undefined') {
+            throw new Error('Браузер не умеет распаковывать 3MF — введите вес вручную');
+          }
+          const stream = new Blob([comp]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+          modelData = new Uint8Array(await new Response(stream).arrayBuffer());
+        } else {
+          throw new Error('Неподдерживаемое сжатие в 3MF');
+        }
+      }
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    if (!modelData) throw new Error('В 3MF не найден файл модели');
+
+    const doc = new DOMParser().parseFromString(new TextDecoder().decode(modelData), 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('Не удалось разобрать XML модели');
+
+    const vertexNodes = doc.getElementsByTagNameNS('*', 'vertex');
+    const vertices = new Array(vertexNodes.length);
+    for (let i = 0; i < vertexNodes.length; i++) {
+      const v = vertexNodes[i];
+      vertices[i] = [
+        Number(v.getAttribute('x')),
+        Number(v.getAttribute('y')),
+        Number(v.getAttribute('z'))
+      ];
+    }
+    const triNodes = doc.getElementsByTagNameNS('*', 'triangle');
+    const acc = newAcc();
+    for (let i = 0; i < triNodes.length; i++) {
+      const t = triNodes[i];
+      const a = vertices[Number(t.getAttribute('v1'))];
+      const b = vertices[Number(t.getAttribute('v2'))];
+      const c = vertices[Number(t.getAttribute('v3'))];
+      if (!a || !b || !c) continue;
+      if (!a.every(Number.isFinite) || !b.every(Number.isFinite) || !c.every(Number.isFinite)) continue;
+      addTriangle(acc, a, b, c);
+    }
+    return finishAcc(acc);
+  }
+
+  async function parseModel(file) {
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.stl') && !lower.endsWith('.3mf')) {
+      throw new Error('Поддерживаются только STL и 3MF');
+    }
+    const buf = await file.arrayBuffer();
+    if (lower.endsWith('.3mf')) return parse3mf(buf);
+    return parseStl(buf);
+  }
+
+  /* ---------- События ---------- */
+
+  const form = $('form');
+
+  form.addEventListener('submit', (e) => e.preventDefault());
+
+  form.addEventListener('input', (e) => {
+    if (e.target.id === 'weight' && !settingWeight) estimateActive = false;
+    if (e.target.id === 'infill' && model && estimateActive) applyEstimate();
+    update();
+  });
+
+  form.addEventListener('change', (e) => {
+    if (e.target.id === 'material') {
+      const mat = MATERIALS[e.target.value];
+      if (mat) $('price').value = mat.price;
+      if (model && estimateActive) applyEstimate();
+      update();
+    }
+  });
+
+  $('modelFile').addEventListener('change', async (e) => {
+    const input = e.target;
+    const file = input.files && input.files[0];
+    if (!file) return;
+
+    const info = $('fileInfo');
+    const note = $('fileNote');
+    info.textContent = file.name;
+    note.className = 'note';
+    note.textContent = 'Читаю модель…';
+
+    try {
+      const parsed = await parseModel(file);
+      if (!(parsed.volumeCm3 > 0)) throw new Error('объём модели равен нулю');
+      model = parsed;
+      estimateActive = true;
+      applyEstimate();
+      update();
+    } catch (err) {
+      model = null;
+      estimateActive = false;
+      note.className = 'note warn';
+      note.textContent = 'Не удалось оценить вес: ' + (err && err.message ? err.message : 'ошибка чтения') +
+        '. Введите вес из слайсера вручную.';
+    } finally {
+      input.value = '';
+    }
+  });
+
+  $('resetBtn').addEventListener('click', () => {
+    form.reset();
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    model = null;
+    estimateActive = false;
+    $('modelFile').value = '';
+    $('fileInfo').textContent = 'Файл не выбран';
+    $('fileNote').textContent = '';
+    $('fileNote').className = 'note';
+    update();
+  });
+
+  $('copyBtn').addEventListener('click', async () => {
+    if (!lastResult) return;
+    const r = lastResult;
+    const text = [
+      'Расчёт стоимости 3D-печати',
+      'Себестоимость детали: ' + rub2(r.cost),
+      'Цена для клиента: ' + rub(r.clientPrice),
+      'Прибыль с детали: ' + rub2(r.profit),
+      'Материал: ' + rub2(r.material),
+      'Электричество: ' + rub2(r.electricity),
+      'Амортизация: ' + rub2(r.depreciation),
+      'Брак: ' + rub2(r.failureCost),
+      'Работа: ' + rub2(r.labor),
+      'Партия: ' + r.batch + ' шт'
+    ].join('\n');
+
+    const btn = $('copyBtn');
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (!ok) throw new Error('copy failed');
+      }
+      btn.textContent = 'Скопировано';
+    } catch (err) {
+      btn.textContent = 'Не удалось скопировать';
+    }
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => { btn.textContent = 'Скопировать расчёт'; }, 1600);
+  });
+
+  /* ---------- Старт ---------- */
+
+  restore();
+  update();
+})();
+</script>
+</body>
+</html>
